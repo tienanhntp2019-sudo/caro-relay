@@ -1,0 +1,63 @@
+CAROSERVER RELAY V1 · HƯỚNG DẪN
+
+1. CHẠY SERVER
+
+Giải nén. Bấm đúp CaroServer.exe để chạy thử trên Windows 10/11 x64.
+Địa chỉ thử mặc định là ws://127.0.0.1:8080/relay.
+Giữ cửa sổ server mở. Nhấn Ctrl+C để dừng.
+
+Để nghe kết nối IPv4 đến máy chủ, mở PowerShell trong thư mục đã giải nén:
+
+  .\CaroServer.exe -listen 0.0.0.0:8080
+
+Hai máy ở hai mạng khác nhau cùng kết nối đến một địa chỉ công khai của
+server. Nếu đặt máy chủ ở nhà, cần chuyển tiếp cổng TCP từ router đến máy
+Windows và cho phép cổng đó trong Windows Firewall. Nếu mạng nhà dùng
+CGNAT, có thể chạy relay trên một VPS có địa chỉ công khai. Các máy chơi
+chỉ kết nối ra ngoài nên không cần mở cổng.
+
+Ví dụ chạy trực tiếp bằng WSS với chứng chỉ hợp lệ cho tên miền máy chủ:
+
+  .\CaroServer.exe -listen 0.0.0.0:443 -cert fullchain.pem -key privkey.pem
+
+Địa chỉ để hai máy dùng là wss://<ten-mien-server>/relay. WSS mã hoá
+mã phòng và gói tin trên đường truyền. Có thể dùng proxy TLS đã có trước
+relay nếu proxy hỗ trợ WebSocket. Chế độ ws:// dùng cho kiểm tra nội bộ.
+
+2. GIAO THỨC ĐỂ TÍCH HỢP VÀO GAME
+
+Kết nối WebSocket tại /relay, theo chuẩn RFC 6455. Client gốc kết nối
+không gửi header Origin. Chờ thông báo JSON {"type":"hello","protocol":1}.
+
+- Chủ phòng gửi một tin nhắn text create. Server trả type created,
+  room là mã phòng 8 ký tự và role là host. Phòng chờ tối đa 5 phút.
+- Người thứ hai gửi tin nhắn text join <MÃ>. Server trả type joined,
+  room và role guest. Chủ phòng nhận type peer_joined kèm room.
+- Khi đủ hai người, mỗi WebSocket binary message có 1–8192 byte sẽ
+  được chuyển nguyên nội dung cho người còn lại theo thứ tự gửi.
+  Game có thể dùng lại định dạng gói Wi-Fi hiện có (tối đa 5200 byte)
+  bằng cách gửi mỗi gói thành một WebSocket binary message.
+- Gửi text leave để rời phòng. Server trả type left. Khi một bên
+  rời hoặc mất kết nối, phòng đóng và bên kia nhận type peer_left.
+  Cả hai client có thể tạo hoặc nhập phòng mới trên kết nối còn mở.
+- Nếu chờ quá hạn, chủ phòng nhận type room_expired kèm room. Game
+  cần trả lời WebSocket ping bằng pong theo chuẩn.
+- Lỗi trả dạng {"type":"error","code":"..."}.
+  Mã lỗi: invalid_request, already_in_room, room_not_found, room_full,
+  peer_unavailable, server_full, server_unavailable.
+
+Relay giữ phòng trong RAM. Game quyết định luật, đồng bộ ván và lưu.
+Caro v6 hiện có cần thêm màn hình nối server và lớp truyền WebSocket
+để sử dụng giao thức này.
+
+3. CHẠY LẠI BÀI KIỂM TRA
+
+Thư mục source chứa mã Go và script kiểm tra giao thức. Mở server rồi
+chạy các lệnh sau nếu máy đã có Python:
+
+  python -m pip install "websockets>=15,<17"
+  python source/test_relay.py ws://127.0.0.1:8080/relay
+
+Để build lại bằng Go 1.24 trở lên, mở terminal trong thư mục source:
+
+  go build -trimpath -o CaroServer.exe .

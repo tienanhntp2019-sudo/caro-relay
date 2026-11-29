@@ -1,0 +1,9 @@
+services:
+  - type: web
+    runtime: go
+    name: caro-relay
+    plan: free
+    region: singapore
+    buildCommand: go build -mod=readonly -trimpath -o caroserver .
+    startCommand: './caroserver -listen "0.0.0.0:$PORT"'
+    healthCheckPath: /healthz
